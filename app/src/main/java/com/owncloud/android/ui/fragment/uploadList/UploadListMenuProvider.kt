@@ -21,6 +21,9 @@ import com.owncloud.android.R
 import com.owncloud.android.datamodel.SyncedFolderProvider
 import com.owncloud.android.datamodel.UploadsStorageManager
 import com.owncloud.android.utils.FilesSyncHelper
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 
 class UploadListMenuProvider(
     private val context: Context,
@@ -29,6 +32,7 @@ class UploadListMenuProvider(
     private val uploadsStorageManager: UploadsStorageManager,
     private val syncedFolderProvider: SyncedFolderProvider,
     private val backgroundJobManager: BackgroundJobManager,
+    private val scope: CoroutineScope,
     private val onGlobalPauseToggled: () -> Unit
 ) : MenuProvider {
 
@@ -66,7 +70,16 @@ class UploadListMenuProvider(
         if (paused) {
             FileUploadWorker.pauseActiveUploads()
             AlbumFileUploadWorker.pauseActiveUploads()
-        } else {
+        }
+
+        scope.launch(Dispatchers.IO) {
+            restartUploads(paused)
+        }
+        onGlobalPauseToggled()
+    }
+
+    private fun restartUploads(paused: Boolean) {
+        if (!paused) {
             FilesSyncHelper.startAutoUploadForEnabledSyncedFolders(
                 syncedFolderProvider,
                 backgroundJobManager,
@@ -79,6 +92,5 @@ class UploadListMenuProvider(
             val ids = uploadsStorageManager.getCurrentUploadIds(user.accountName)
             uploadHelper.cancelAndRestartUploadJob(user, ids)
         }
-        onGlobalPauseToggled()
     }
 }
